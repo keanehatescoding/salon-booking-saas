@@ -11,6 +11,10 @@ const DEADLINE_MS = 5_000;
 // statement_timeout bounds server-side execution, but the client can still
 // wait forever for response packets. Bound each await independently.
 function withDeadline<T>(promise: Promise<T>): Promise<T> {
+  // Attach a no-op handler so a promise that rejects after we've already
+  // timed out (e.g. when the client is destroyed) can't become an unhandled
+  // rejection and crash the process.
+  promise.catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error("health probe timed out")), DEADLINE_MS);
