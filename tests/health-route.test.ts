@@ -63,8 +63,10 @@ describe("GET /api/health", () => {
 
     const res = await GET();
 
-    // The probe itself succeeded, but the client is not safe to reuse.
-    expect(res.status).toBe(200);
+    // The probe itself succeeded, but the client is not safe to reuse, so the
+    // check fails rather than reporting a healthy client to the platform.
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ ok: false });
     expect(client.release).toHaveBeenCalledWith(true);
   });
 
