@@ -5,10 +5,10 @@
 This project is pre-1.0. Security fixes target the latest commit on `master`
 (version 0.1.x). Older commits are not maintained.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 0.1.x   | :white_check_mark: |
-| < 0.1   | :x:                |
+| Version                              | Supported          |
+| ------------------------------------ | ------------------ |
+| Latest commit on `master` (0.1.x)    | :white_check_mark: |
+| Older commits and releases           | :x:                |
 
 ## Reporting a vulnerability
 
