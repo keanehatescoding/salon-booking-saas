@@ -1,6 +1,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   integer,
   pgEnum,
@@ -71,7 +72,10 @@ export const businesses = pgTable(
     depositKes: integer("deposit_kes").notNull().default(0),
     ...timestamps,
   },
-  (t) => [uniqueIndex("businesses_slug_idx").on(t.slug)],
+  (t) => [
+    uniqueIndex("businesses_slug_idx").on(t.slug),
+    check("businesses_deposit_kes_non_negative", sql`${t.depositKes} >= 0`),
+  ],
 );
 
 export const services = pgTable(
@@ -87,7 +91,11 @@ export const services = pgTable(
     active: boolean("active").notNull().default(true),
     ...timestamps,
   },
-  (t) => [index("services_business_idx").on(t.businessId)],
+  (t) => [
+    index("services_business_idx").on(t.businessId),
+    check("services_duration_minutes_positive", sql`${t.durationMinutes} > 0`),
+    check("services_price_kes_non_negative", sql`${t.priceKes} >= 0`),
+  ],
 );
 
 export const staff = pgTable(
@@ -146,6 +154,8 @@ export const bookings = pgTable(
   (t) => [
     index("bookings_business_starts_idx").on(t.businessId, t.startsAt),
     index("bookings_staff_starts_idx").on(t.staffId, t.startsAt),
+    check("bookings_ends_after_starts", sql`${t.endsAt} > ${t.startsAt}`),
+    check("bookings_price_kes_non_negative", sql`${t.priceKes} >= 0`),
   ],
 );
 
@@ -165,7 +175,11 @@ export const payments = pgTable(
     paidAt: timestamp("paid_at", { withTimezone: true }),
     ...timestamps,
   },
-  (t) => [uniqueIndex("payments_mpesa_reference_idx").on(t.mpesaReference), index("payments_booking_idx").on(t.bookingId)],
+  (t) => [
+    uniqueIndex("payments_mpesa_reference_idx").on(t.mpesaReference),
+    index("payments_booking_idx").on(t.bookingId),
+    check("payments_amount_kes_non_negative", sql`${t.amountKes} >= 0`),
+  ],
 );
 
 export const businessRelations = relations(businesses, ({ many, one }) => ({
