@@ -36,6 +36,11 @@ npm run db:migrate    # apply the checked-in migrations in drizzle/
 npm run dev           # Next.js dev server on :3000
 ```
 
+Migrations need Postgres 15 or newer (`ON DELETE SET NULL (column)`) and create the
+`btree_gist` extension for the booking overlap constraint. `npm test` also runs the
+database constraint tests in `tests/booking-constraints.test.ts` when `TEST_DATABASE_URL`
+points at a disposable Postgres database (CI provides one).
+
 What is here:
 - `src/db/schema.ts` — Drizzle Postgres schema specific to this domain
 - `src/db/index.ts` — pooled `pg` + Drizzle client
