@@ -15,6 +15,20 @@
       "when": 1797725111974,
       "tag": "0001_next_deathbird",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797856222718,
+      "tag": "0002_bookings_tenant_scoped_fks",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797856234729,
+      "tag": "0003_bookings_no_staff_overlap",
+      "breakpoints": true
     }
   ]
 }
