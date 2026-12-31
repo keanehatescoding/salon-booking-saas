@@ -28,7 +28,16 @@ export async function GET() {
   let client: PoolClient | undefined;
   let reusable = false;
   try {
-    client = await pool.connect();
+    const pendingConnect = pool.connect();
+    // If the deadline wins below, a connect that resolves later must still be
+    // destroyed so it doesn't leak a pool slot. withDeadline() also attaches a
+    // no-op rejection handler to prevent an unhandled rejection.
+    try {
+      client = await withDeadline(pendingConnect);
+    } catch (err) {
+      void pendingConnect.then((late) => late.release(true)).catch(() => {});
+      throw err;
+    }
     // connectionTimeoutMillis covers connection setup; the statement timeout
     // covers execution on this checked-out session. Reset it before the client
     // goes back to the pool so a later application query isn't cancelled at
