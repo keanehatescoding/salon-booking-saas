@@ -92,4 +92,41 @@ describe("GET /api/health", () => {
     expect(res.status).toBe(503);
     expect(client.release).toHaveBeenCalledWith(true);
   });
+
+  it("times out a stalled connect and returns 503", async () => {
+    vi.useFakeTimers();
+    connect.mockReturnValue(new Promise<never>(() => {}));
+
+    const pending = GET();
+    await vi.advanceTimersByTimeAsync(5_000);
+    const res = await pending;
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ ok: false });
+  });
+
+  it("destroys a client that connects after the deadline", async () => {
+    vi.useFakeTimers();
+    const lateClient = makeClient(async () => ({ rows: [] }));
+    let resolveConnect!: (client: FakeClient) => void;
+    connect.mockReturnValue(
+      new Promise<FakeClient>((resolve) => {
+        resolveConnect = resolve;
+      }),
+    );
+
+    const pending = GET();
+    await vi.advanceTimersByTimeAsync(5_000);
+    const res = await pending;
+
+    expect(res.status).toBe(503);
+
+    // The connect eventually completes after the timeout; the late client must
+    // be destroyed so it doesn't leak a pool slot.
+    resolveConnect(lateClient);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(lateClient.release).toHaveBeenCalledWith(true);
+  });
 });
