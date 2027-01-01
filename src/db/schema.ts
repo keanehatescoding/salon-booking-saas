@@ -2,12 +2,14 @@ import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   pgEnum,
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -93,6 +95,8 @@ export const services = pgTable(
   },
   (t) => [
     index("services_business_idx").on(t.businessId),
+    // Target for the bookings composite FK that keeps a booking's service in its own business.
+    unique("services_id_business_id_unique").on(t.id, t.businessId),
     check("services_duration_minutes_positive", sql`${t.durationMinutes} > 0`),
     check("services_price_kes_non_negative", sql`${t.priceKes} >= 0`),
   ],
@@ -110,7 +114,11 @@ export const staff = pgTable(
     active: boolean("active").notNull().default(true),
     ...timestamps,
   },
-  (t) => [index("staff_business_idx").on(t.businessId)],
+  (t) => [
+    index("staff_business_idx").on(t.businessId),
+    // Target for the bookings composite FK that keeps a booking's staff in its own business.
+    unique("staff_id_business_id_unique").on(t.id, t.businessId),
+  ],
 );
 
 /** Clients are keyed by phone within a business — walk-ins don't need an account. */
@@ -126,7 +134,11 @@ export const clients = pgTable(
     notes: text("notes").notNull().default(""),
     ...timestamps,
   },
-  (t) => [uniqueIndex("clients_business_phone_idx").on(t.businessId, t.phone)],
+  (t) => [
+    uniqueIndex("clients_business_phone_idx").on(t.businessId, t.phone),
+    // Target for the bookings composite FK that keeps a booking's client in its own business.
+    unique("clients_id_business_id_unique").on(t.id, t.businessId),
+  ],
 );
 
 export const bookings = pgTable(
@@ -136,13 +148,12 @@ export const bookings = pgTable(
     businessId: uuid("business_id")
       .notNull()
       .references(() => businesses.id, { onDelete: "cascade" }),
-    serviceId: uuid("service_id")
-      .notNull()
-      .references(() => services.id, { onDelete: "restrict" }),
-    staffId: uuid("staff_id").references(() => staff.id, { onDelete: "set null" }),
-    clientId: uuid("client_id")
-      .notNull()
-      .references(() => clients.id, { onDelete: "restrict" }),
+    // service_id, staff_id and client_id reference their tables through composite
+    // (id, business_id) foreign keys below, so a booking cannot point at another
+    // tenant's service, staff member or client.
+    serviceId: uuid("service_id").notNull(),
+    staffId: uuid("staff_id"),
+    clientId: uuid("client_id").notNull(),
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
     status: bookingStatusEnum("status").notNull().default("pending"),
@@ -156,6 +167,27 @@ export const bookings = pgTable(
     index("bookings_staff_starts_idx").on(t.staffId, t.startsAt),
     check("bookings_ends_after_starts", sql`${t.endsAt} > ${t.startsAt}`),
     check("bookings_price_kes_non_negative", sql`${t.priceKes} >= 0`),
+    foreignKey({
+      name: "bookings_service_business_fk",
+      columns: [t.serviceId, t.businessId],
+      foreignColumns: [services.id, services.businessId],
+    }).onDelete("restrict"),
+    // The migration emits ON DELETE SET NULL ("staff_id") (Postgres 15+) so deleting a
+    // staff member clears only staff_id; drizzle-kit cannot express the column list and a
+    // plain SET NULL would also try to null the NOT NULL business_id.
+    foreignKey({
+      name: "bookings_staff_business_fk",
+      columns: [t.staffId, t.businessId],
+      foreignColumns: [staff.id, staff.businessId],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "bookings_client_business_fk",
+      columns: [t.clientId, t.businessId],
+      foreignColumns: [clients.id, clients.businessId],
+    }).onDelete("restrict"),
+    // Not expressible in drizzle: migration 0003 adds the exclusion constraint
+    // "bookings_no_staff_overlap", which rejects two pending/confirmed/completed bookings
+    // for the same staff member whose [starts_at, ends_at) ranges overlap.
   ],
 );
 

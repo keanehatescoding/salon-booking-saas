@@ -36,6 +36,42 @@ npm run db:migrate    # apply the checked-in migrations in drizzle/
 npm run dev           # Next.js dev server on :3000
 ```
 
+Migrations need Postgres 15 or newer (`ON DELETE SET NULL (column)`) and create the
+`btree_gist` extension for the booking overlap constraint. `npm test` also runs the
+database constraint tests in `tests/booking-constraints.test.ts` when `TEST_DATABASE_URL`
+points at a disposable Postgres database (CI provides one).
+
+### Before upgrading a database that already has bookings
+
+Migrations `0002` and `0003` fail, and the deploy stops, if existing rows break the new
+constraints. Run these against that database first; both should return no rows.
+
+```sql
+-- Bookings that reference another business's service, staff member or client
+SELECT b.id, b.business_id,
+       s.business_id  AS service_business_id,
+       st.business_id AS staff_business_id,
+       c.business_id  AS client_business_id
+FROM bookings b
+JOIN services s ON s.id = b.service_id
+JOIN clients c ON c.id = b.client_id
+LEFT JOIN staff st ON st.id = b.staff_id
+WHERE s.business_id <> b.business_id
+   OR c.business_id <> b.business_id
+   OR st.business_id <> b.business_id;
+
+-- Overlapping live bookings for the same staff member
+SELECT a.staff_id, a.id AS booking_id, b.id AS overlapping_booking_id
+FROM bookings a
+JOIN bookings b ON b.staff_id = a.staff_id AND a.id < b.id
+WHERE a.status IN ('pending', 'confirmed', 'completed')
+  AND b.status IN ('pending', 'confirmed', 'completed')
+  AND tstzrange(a.starts_at, a.ends_at, '[)') && tstzrange(b.starts_at, b.ends_at, '[)');
+```
+
+Correct any rows they return (which booking to move, cancel or reassign is a business
+decision, so the migrations do not do it for you), then run `npm run db:migrate`.
+
 What is here:
 - `src/db/schema.ts` — Drizzle Postgres schema specific to this domain
 - `src/db/index.ts` — pooled `pg` + Drizzle client
